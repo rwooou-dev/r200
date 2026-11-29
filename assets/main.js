@@ -2,17 +2,49 @@
   // قائمة الجوال
   var btn=document.querySelector('.menu-btn');
   var nav=document.querySelector('header nav');
+  var wa=document.querySelector('.wa');
+  var heroCta=document.querySelector('.hero');
+  var heroCtaVisible=false;
+  function syncWa(){
+    if(!wa)return;
+    var menuOpen=nav&&nav.classList.contains('open');
+    wa.classList.toggle('wa-hide',!!(menuOpen||heroCtaVisible));
+  }
   if(btn&&nav){
-    btn.addEventListener('click',function(){
-      var open=nav.classList.toggle('open');
+    var icon=btn.querySelector('path');
+    var BARS='M4 7h16M4 12h16M4 17h16';
+    var CROSS='M6 6L18 18M6 18L18 6';
+    function setMenu(open){
+      nav.classList.toggle('open',open);
       btn.setAttribute('aria-expanded',open?'true':'false');
+      if(icon)icon.setAttribute('d',open?CROSS:BARS);
+      syncWa();
+    }
+    btn.addEventListener('click',function(e){
+      e.stopPropagation();
+      setMenu(!nav.classList.contains('open'));
     });
     nav.querySelectorAll('a').forEach(function(a){
-      a.addEventListener('click',function(){
-        nav.classList.remove('open');
-        btn.setAttribute('aria-expanded','false');
-      });
+      a.addEventListener('click',function(){setMenu(false);});
     });
+    // إغلاق القائمة عند اللمس خارجها أو بزر Esc أو عند تكبير الشاشة
+    document.addEventListener('click',function(e){
+      if(nav.classList.contains('open')&&!nav.contains(e.target))setMenu(false);
+    });
+    document.addEventListener('keydown',function(e){
+      if(e.key==='Escape'&&nav.classList.contains('open')){setMenu(false);btn.focus();}
+    });
+    window.addEventListener('resize',function(){
+      if(window.innerWidth>820&&nav.classList.contains('open'))setMenu(false);
+    });
+  }
+
+  // إخفاء زر واتساب العائم أثناء ظهور الواجهة الرئيسية (فيها زر واتساب أصلاً) حتى لا يغطي نصوصها
+  if(wa&&heroCta&&'IntersectionObserver' in window){
+    new IntersectionObserver(function(entries){
+      heroCtaVisible=entries[0].isIntersecting;
+      syncWa();
+    }).observe(heroCta);
   }
 
   // تبويبات الخدمات

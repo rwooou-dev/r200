@@ -1,7 +1,8 @@
 /* صفحة «اطلب معاينة» — تكمل تصميم الموقع (assets/style.css) */
 .sv-nav{display:flex!important;position:static!important;opacity:1!important;visibility:visible!important;transform:none!important;pointer-events:auto!important;
   flex-direction:row!important;align-items:center!important;gap:16px!important;padding:0!important;box-shadow:none!important;background:none!important;border:0!important;max-height:none!important}
-.sv-nav a{border:0!important;min-height:0!important}
+.sv-nav a{border:0!important;min-height:44px!important;display:inline-flex!important;align-items:center;padding:0 4px!important}
+.sv-nav a.lang{min-height:40px!important;padding:4px 16px!important}
 .sv-main{padding:48px 0 70px;background:radial-gradient(circle at 85% 0%,rgba(201,165,116,.14),transparent 45%)}
 .sv-wrap{max-width:860px}
 .sv-title{font-size:clamp(26px,4vw,38px);font-weight:800;line-height:1.35;margin:12px 0 10px}
@@ -23,7 +24,8 @@ html[dir=rtl] .sv-form input[dir=ltr]{text-align:right}
 .sv-send{width:100%;min-height:54px;font-size:17px}
 .sv-send[disabled]{opacity:.7;cursor:wait}
 .sv-alert{background:#FBEDEA;border:1px solid #efcdc6;color:#A23B2A;border-radius:12px;padding:12px 15px;font-weight:700;margin-bottom:18px}
-.sv-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+/* حقل مصيدة الروبوتات: مخفي دون إزاحة (الإزاحة لليسار كانت تسبب تمريراً أفقياً في RTL) */
+.sv-hp{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);opacity:0;pointer-events:none}
 .sv-done{text-align:center;padding:10px 0}
 .sv-check{width:72px;height:72px;border-radius:50%;margin:0 auto 16px;display:grid;place-items:center;font-size:36px;color:#fff;background:var(--grad);box-shadow:0 10px 26px rgba(166,124,78,.35)}
 .sv-done h2{font-size:24px;font-weight:800;margin-bottom:8px}
@@ -37,5 +39,5 @@ html[dir=rtl] .sv-form input[dir=ltr]{text-align:right}
   .sv-card{padding:20px 16px;border-radius:18px}
   .sv-grid{grid-template-columns:1fr;gap:14px}
   .sv-nav{gap:10px!important;font-size:14px}
-  .sv-nav a:first-child{display:none}
+  .sv-nav a:first-child{display:none!important}
 }

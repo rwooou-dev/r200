@@ -1,0 +1,41 @@
+/* صفحة «اطلب معاينة» — تكمل تصميم الموقع (assets/style.css) */
+.sv-nav{display:flex!important;position:static!important;opacity:1!important;visibility:visible!important;transform:none!important;pointer-events:auto!important;
+  flex-direction:row!important;align-items:center!important;gap:16px!important;padding:0!important;box-shadow:none!important;background:none!important;border:0!important;max-height:none!important}
+.sv-nav a{border:0!important;min-height:0!important}
+.sv-main{padding:48px 0 70px;background:radial-gradient(circle at 85% 0%,rgba(201,165,116,.14),transparent 45%)}
+.sv-wrap{max-width:860px}
+.sv-title{font-size:clamp(26px,4vw,38px);font-weight:800;line-height:1.35;margin:12px 0 10px}
+.sv-card{background:#fff;border:1px solid var(--line);border-radius:22px;padding:30px;box-shadow:0 18px 50px rgba(22,20,18,.08)}
+.sv-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 18px;margin-bottom:22px}
+.sv-full{grid-column:1/-1}
+.sv-field label{display:block;font-weight:700;font-size:14px;margin-bottom:7px;color:var(--ink)}
+.sv-field label small{font-weight:600;color:var(--muted)}
+.sv-form input[type=text],.sv-form input[type=tel],.sv-form input[type=email],.sv-form input[type=date],.sv-form select,.sv-form textarea{
+  width:100%;min-height:50px;padding:11px 14px;border:1.5px solid var(--line);border-radius:13px;background:var(--cream);font:inherit;font-size:16px;color:var(--ink);transition:border-color .15s,box-shadow .15s;-webkit-appearance:none;appearance:none}
+.sv-form textarea{min-height:110px;resize:vertical;line-height:1.7}
+.sv-form select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(0% + 20px) 50%,calc(0% + 15px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-inline-start:38px}
+html[dir=ltr] .sv-form select{background-position:calc(100% - 20px) 50%,calc(100% - 15px) 50%}
+.sv-form input:focus,.sv-form select:focus,.sv-form textarea:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,165,116,.25);background:#fff}
+.sv-form [aria-invalid=true]{border-color:#c0574a}
+html[dir=rtl] .sv-form input[dir=ltr]{text-align:right}
+.sv-consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--muted);font-weight:600;cursor:pointer;line-height:1.7}
+.sv-consent input{width:20px;height:20px;margin-top:3px;flex:none;accent-color:var(--gold-2)}
+.sv-send{width:100%;min-height:54px;font-size:17px}
+.sv-send[disabled]{opacity:.7;cursor:wait}
+.sv-alert{background:#FBEDEA;border:1px solid #efcdc6;color:#A23B2A;border-radius:12px;padding:12px 15px;font-weight:700;margin-bottom:18px}
+.sv-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.sv-done{text-align:center;padding:10px 0}
+.sv-check{width:72px;height:72px;border-radius:50%;margin:0 auto 16px;display:grid;place-items:center;font-size:36px;color:#fff;background:var(--grad);box-shadow:0 10px 26px rgba(166,124,78,.35)}
+.sv-done h2{font-size:24px;font-weight:800;margin-bottom:8px}
+.sv-done p{font-size:17px}
+.sv-done b{font-family:var(--font-en);font-size:20px;color:var(--brown)}
+.sv-muted{color:var(--muted);font-size:15px!important;margin-top:6px}
+.sv-actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+.sv-footer{background:var(--dark);color:#bfb3a2;font-size:13px;padding:22px 0 calc(22px + env(safe-area-inset-bottom));text-align:center}
+@media (max-width:640px){
+  .sv-main{padding:28px 0 50px}
+  .sv-card{padding:20px 16px;border-radius:18px}
+  .sv-grid{grid-template-columns:1fr;gap:14px}
+  .sv-nav{gap:10px!important;font-size:14px}
+  .sv-nav a:first-child{display:none}
+}

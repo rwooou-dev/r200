@@ -255,5 +255,47 @@ reset role;
 -- آخر مدير لا يمكن تعطيله حتى من قِبل مدير آخر في شركة أخرى أو من النظام
 select t.fails($$update public.profiles set is_active = false where email = 'admin.b@test.local'$$, 'system: last active admin of a company protected');
 
+
+-- =====================================================================
+-- 6) تعطيل شركة كاملة يقطع وصول جميع موظفيها
+-- =====================================================================
+update public.organizations set is_active = false where slug = 'other-co';
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-0000-0000-000000000001', false);
+set role authenticated;
+select t.ok((select count(*) = 0 from public.clients), 'suspended company: admin B sees nothing');
+select t.ok(not public.is_staff(), 'suspended company: not staff anymore');
+reset role;
+update public.organizations set is_active = true where slug = 'other-co';
+update public.organizations set is_active = false where slug = 'other-co';
+set role anon;
+select t.fails($$select public.submit_site_visit_request('اسم صحيح', '0559999999', 'جدة', 'other', null, null, null, 'other-co')$$, 'suspended company: website form closed');
+reset role;
+update public.organizations set is_active = true where slug = 'other-co';
+
+-- =====================================================================
+-- 7) الأداء: 20,000 طلب — قراءة الموظف بالترقيم يجب أن تبقى سريعة
+-- =====================================================================
+insert into public.clients (organization_id, name, phone)
+  select (select id from public.organizations where slug='sahel-redsea'), 'عميل أداء ' || g, '05' || lpad(g::text, 8, '0')
+  from generate_series(10000, 14999) g;
+insert into public.requests (organization_id, client_id, service, city, phone, source)
+  select c.organization_id, c.id, 'finishing', 'الرياض', c.phone, 'phone'
+  from public.clients c cross join generate_series(1,4) where c.name like 'عميل أداء %';
+analyze;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000002', false);
+set role authenticated;
+do $$
+declare t0 timestamptz; ms numeric; n int;
+begin
+  t0 := clock_timestamp();
+  perform id from public.requests order by created_at desc limit 25;
+  select count(*) into n from public.requests where status = 'new';
+  perform public.dashboard_stats();
+  ms := extract(epoch from clock_timestamp() - t0) * 1000;
+  raise warning 'perf: page + count + dashboard over 20k rows = % ms', round(ms);
+  perform t.ok(ms < 1500, 'performance: list + dashboard on 20k requests < 1.5s');
+end $$;
+reset role;
+
 \o
 select format('%s / %s tests passed', count(*) filter (where ok), count(*)) as result from t.results;

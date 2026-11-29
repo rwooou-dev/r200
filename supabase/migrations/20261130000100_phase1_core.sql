@@ -97,7 +97,8 @@ create unique index staff_invitations_email_uq on public.staff_invitations (lowe
 -- ---------- دوال الصلاحيات (security definer لتجنّب تكرار RLS) ----------
 create or replace function public.current_org_id()
 returns uuid language sql stable security definer set search_path = '' as $$
-  select organization_id from public.profiles where id = auth.uid() and is_active;
+  select p.organization_id from public.profiles p join public.organizations o on o.id = p.organization_id
+   where p.id = auth.uid() and p.is_active and o.is_active;
 $$;
 
 create or replace function public.is_staff()
@@ -556,51 +557,51 @@ grant select                         on public.audit_log         to authenticate
 grant usage on sequence public.client_no_seq, public.request_no_seq to authenticated;
 
 -- organizations: الموظف يرى شركته، والمدير يعدّل بياناتها
-create policy org_select on public.organizations for select to authenticated using (public.in_my_org(id));
+create policy org_select on public.organizations for select to authenticated using (id = (select public.current_org_id()));
 create policy org_update on public.organizations for update to authenticated
-  using (public.in_my_org(id) and public.is_admin()) with check (public.in_my_org(id) and public.is_admin());
+  using (id = (select public.current_org_id()) and (select public.is_admin())) with check (id = (select public.current_org_id()) and (select public.is_admin()));
 
 -- profiles: كل موظف يرى نفسه وزملاءه في شركته؛ المدير فقط يعدّل
 create policy profiles_select on public.profiles for select to authenticated
-  using (id = auth.uid() or public.in_my_org(organization_id));
+  using (id = auth.uid() or organization_id = (select public.current_org_id()));
 create policy profiles_update on public.profiles for update to authenticated
-  using (public.is_admin() and public.in_my_org(organization_id))
-  with check (public.is_admin() and public.in_my_org(organization_id));
+  using ((select public.is_admin()) and organization_id = (select public.current_org_id()))
+  with check ((select public.is_admin()) and organization_id = (select public.current_org_id()));
 
 -- staff_invitations: المدير فقط
-create policy inv_select on public.staff_invitations for select to authenticated using (public.is_admin() and public.in_my_org(organization_id));
-create policy inv_insert on public.staff_invitations for insert to authenticated with check (public.is_admin());
-create policy inv_delete on public.staff_invitations for delete to authenticated using (public.is_admin() and public.in_my_org(organization_id));
+create policy inv_select on public.staff_invitations for select to authenticated using ((select public.is_admin()) and organization_id = (select public.current_org_id()));
+create policy inv_insert on public.staff_invitations for insert to authenticated with check ((select public.is_admin()));
+create policy inv_delete on public.staff_invitations for delete to authenticated using ((select public.is_admin()) and organization_id = (select public.current_org_id()));
 
 -- clients / requests: الموظف يقرأ ويضيف ويعدّل داخل شركته، والحذف للمدير
-create policy clients_select on public.clients for select to authenticated using (public.in_my_org(organization_id));
-create policy clients_insert on public.clients for insert to authenticated with check (public.in_my_org(organization_id));
+create policy clients_select on public.clients for select to authenticated using (organization_id = (select public.current_org_id()));
+create policy clients_insert on public.clients for insert to authenticated with check (organization_id = (select public.current_org_id()));
 create policy clients_update on public.clients for update to authenticated
-  using (public.in_my_org(organization_id)) with check (public.in_my_org(organization_id));
+  using (organization_id = (select public.current_org_id())) with check (organization_id = (select public.current_org_id()));
 create policy clients_delete on public.clients for delete to authenticated
-  using (public.in_my_org(organization_id) and public.is_admin());
+  using (organization_id = (select public.current_org_id()) and (select public.is_admin()));
 
-create policy requests_select on public.requests for select to authenticated using (public.in_my_org(organization_id));
-create policy requests_insert on public.requests for insert to authenticated with check (public.in_my_org(organization_id));
+create policy requests_select on public.requests for select to authenticated using (organization_id = (select public.current_org_id()));
+create policy requests_insert on public.requests for insert to authenticated with check (organization_id = (select public.current_org_id()));
 create policy requests_update on public.requests for update to authenticated
-  using (public.in_my_org(organization_id)) with check (public.in_my_org(organization_id));
+  using (organization_id = (select public.current_org_id())) with check (organization_id = (select public.current_org_id()));
 create policy requests_delete on public.requests for delete to authenticated
-  using (public.in_my_org(organization_id) and public.is_admin());
+  using (organization_id = (select public.current_org_id()) and (select public.is_admin()));
 
 -- notes / attachments: حذف الموظف لما كتبه/رفعه فقط، والمدير لأي عنصر
-create policy notes_select on public.request_notes for select to authenticated using (public.in_my_org(organization_id));
-create policy notes_insert on public.request_notes for insert to authenticated with check (public.in_my_org(organization_id));
+create policy notes_select on public.request_notes for select to authenticated using (organization_id = (select public.current_org_id()));
+create policy notes_insert on public.request_notes for insert to authenticated with check (organization_id = (select public.current_org_id()));
 create policy notes_delete on public.request_notes for delete to authenticated
-  using (public.in_my_org(organization_id) and (public.is_admin() or created_by = auth.uid()));
+  using (organization_id = (select public.current_org_id()) and ((select public.is_admin()) or created_by = auth.uid()));
 
-create policy attachments_select on public.attachments for select to authenticated using (public.in_my_org(organization_id));
-create policy attachments_insert on public.attachments for insert to authenticated with check (public.in_my_org(organization_id));
+create policy attachments_select on public.attachments for select to authenticated using (organization_id = (select public.current_org_id()));
+create policy attachments_insert on public.attachments for insert to authenticated with check (organization_id = (select public.current_org_id()));
 create policy attachments_delete on public.attachments for delete to authenticated
-  using (public.in_my_org(organization_id) and (public.is_admin() or uploaded_by = auth.uid()));
+  using (organization_id = (select public.current_org_id()) and ((select public.is_admin()) or uploaded_by = auth.uid()));
 
 -- audit_log: المدير يرى سجل شركته كاملاً، والموظف يرى سجل الطلبات فقط
 create policy audit_select on public.audit_log for select to authenticated
-  using (public.in_my_org(organization_id) and (public.is_admin() or request_id is not null));
+  using (organization_id = (select public.current_org_id()) and ((select public.is_admin()) or request_id is not null));
 
 -- =====================================================================
 -- التخزين: حاوية خاصة، ومسار كل ملف يبدأ بمعرّف الشركة
@@ -615,13 +616,13 @@ on conflict (id) do update set public = false, file_size_limit = excluded.file_s
   allowed_mime_types = excluded.allowed_mime_types;
 
 create policy attachments_files_select on storage.objects for select to authenticated
-  using (bucket_id = 'attachments' and public.is_staff()
-         and (storage.foldername(name))[1] = public.current_org_id()::text);
+  using (bucket_id = 'attachments' and (select public.is_staff())
+         and (storage.foldername(name))[1] = (select public.current_org_id())::text);
 create policy attachments_files_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'attachments' and public.is_staff()
-              and (storage.foldername(name))[1] = public.current_org_id()::text
+  with check (bucket_id = 'attachments' and (select public.is_staff())
+              and (storage.foldername(name))[1] = (select public.current_org_id())::text
               and (storage.foldername(name))[2] = 'requests');
 create policy attachments_files_delete on storage.objects for delete to authenticated
-  using (bucket_id = 'attachments' and public.is_staff()
-         and (storage.foldername(name))[1] = public.current_org_id()::text
-         and (public.is_admin() or owner_id = auth.uid()::text));
+  using (bucket_id = 'attachments' and (select public.is_staff())
+         and (storage.foldername(name))[1] = (select public.current_org_id())::text
+         and ((select public.is_admin()) or owner_id = auth.uid()::text));

@@ -1,0 +1,63 @@
+# نسخة احتياطية ليلية مشفّرة لقاعدة بيانات المنصة.
+# لا تعمل إلا بعد أن يضيف صاحب المستودع سرّين من:
+# GitHub → Settings → Secrets and variables → Actions
+#   SUPABASE_DB_URL     رابط الاتصال (Session pooler) من Supabase → Connect
+#   BACKUP_PASSPHRASE   عبارة مرور قوية لتشفير الملف (احفظها خارج GitHub)
+# الملف يُشفَّر قبل رفعه، ويُحذف تلقائياً بعد 30 يوماً. طريقة الاستعادة في docs/PLATFORM.md
+name: db-backup
+
+on:
+  schedule:
+    - cron: "17 23 * * *"   # 02:17 بتوقيت الرياض
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check secrets
+        id: check
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASSPHRASE" ]; then
+            echo "Backup secrets are not set yet — skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install PostgreSQL 17 client
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Dump and encrypt
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          STAMP=$(date -u +%Y%m%d-%H%M)
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --format=custom --no-owner --no-privileges \
+            --schema=public --schema=auth --file=backup.dump
+          /usr/lib/postgresql/17/bin/pg_restore --list backup.dump > /dev/null   # يتأكد أن الملف سليم
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
+              --symmetric --cipher-algo AES256 -o "sahel-db-$STAMP.dump.gpg" backup.dump
+          shred -u backup.dump
+          echo "FILE=sahel-db-$STAMP.dump.gpg" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 30
+          if-no-files-found: error

@@ -251,3 +251,19 @@ a,button{-webkit-tap-highlight-color:transparent}
   .hero h1{font-size:28px}
   .stat span{font-size:13px}
 }
+
+/* ===== المراجعة النهائية ===== */
+/* الصفحة الإنجليزية: خط لاتيني مناسب، وزر واتساب في الجهة اليمنى (نهاية السطر) */
+html[lang="en"] body{font-family:'Inter','Montserrat',sans-serif}
+html[lang="en"] h1,html[lang="en"] h2,html[lang="en"] h3,html[lang="en"] h4,html[lang="en"] .brand-name,html[lang="en"] .btn{font-family:'Montserrat','Inter',sans-serif}
+html[lang="en"] .eyebrow{letter-spacing:.3px;line-height:1.6}
+html[dir="ltr"] .wa{left:auto;right:24px}
+/* الأجهزة اللوحية: مساحة أسفل التذييل حتى لا يغطي زر واتساب النص */
+@media (max-width:820px){
+  footer{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .fbottom{flex-direction:column;gap:6px}
+}
+@media (max-width:640px){
+  html[dir="ltr"] .wa{left:auto;right:calc(14px + env(safe-area-inset-right))}
+  footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+}

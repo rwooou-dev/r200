@@ -297,5 +297,14 @@ begin
 end $$;
 reset role;
 
+
+-- =====================================================================
+-- 8) حذف الحساب من Supabase Auth مسموح لصاحب المشروع حتى لو كان آخر مدير،
+--    لكن حذف ملف المدير مباشرة (أو تعطيله) يبقى ممنوعاً
+-- =====================================================================
+select t.fails($$delete from public.profiles where email = 'admin.b@test.local'$$, 'last admin profile cannot be deleted directly');
+delete from auth.users where email = 'admin.b@test.local';
+select t.ok((select count(*) = 0 from public.profiles where email = 'admin.b@test.local'), 'project owner can delete last admin account from Supabase Auth');
+
 \o
 select format('%s / %s tests passed', count(*) filter (where ok), count(*)) as result from t.results;

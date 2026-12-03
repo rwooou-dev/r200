@@ -43,18 +43,20 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       </div>
     </div>
   );
-  const brand = (
+  // معرّف تدرّج مختلف لكل نسخة: الشعار يظهر مرتين (القائمة الجانبية والشريط العلوي للجوال)،
+  // ولو تكرر المعرّف لاختفت ألوان الشعار في الجوال لأن النسخة الأولى مخفية
+  const brand = (id: string) => (
     <a href="/admin" className="logo">
-      <LogoMark id="lg-side" />
+      <LogoMark id={id} />
       <div><b>{t.brand}</b><small>{t.panel}</small></div>
     </a>
   );
 
   return (
     <div className="shell">
-      <aside className="side">{brand}<NavLinks items={items} />{me}</aside>
+      <aside className="side">{brand("lg-side")}<NavLinks items={items} />{me}</aside>
       <header className="topbar-m">
-        {brand}
+        {brand("lg-top")}
         <details>
           <summary aria-label="Menu"><Icon name="menu" /></summary>
           <div className="drawer"><NavLinks items={items} />{me}</div>

@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { submitSiteVisit } from "@/app/request-action";
 
@@ -40,9 +40,9 @@ function Send({ l }: { l: (typeof T)["ar"] }) {
 export function SiteVisitForm({ lang }: { lang: "ar" | "en" }) {
   const l = T[lang];
   const [state, action] = useActionState(submitSiteVisit, undefined);
-  const [ts, setTs] = useState(1); // بدون JavaScript يبقى 1 فلا يُرفض الإرسال
+  const tsRef = useRef<HTMLInputElement>(null); // بدون JavaScript تبقى القيمة 1 فلا يُرفض الإرسال
   const [otherCity, setOtherCity] = useState(false);
-  useEffect(() => setTs(Date.now()), []);
+  useEffect(() => { if (tsRef.current) tsRef.current.value = String(Date.now()); }, []);
   const home = lang === "en" ? "/en/" : "/";
 
   if (state?.ok) {
@@ -64,7 +64,7 @@ export function SiteVisitForm({ lang }: { lang: "ar" | "en" }) {
   return (
     <form action={action} className="sv-form" noValidate={false}>
       <input type="hidden" name="lang" value={lang} />
-      <input type="hidden" name="ts" value={ts} />
+      <input type="hidden" name="ts" defaultValue="1" ref={tsRef} />
       <div className="sv-hp" aria-hidden="true"><label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" /></label></div>
       {state?.error && <div className="sv-alert" role="alert">{state.error}</div>}
 

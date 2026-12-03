@@ -34,7 +34,9 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
       <div className="page-head">
         <div><h1>{t.client.title}</h1><div className="sub">{count ?? 0}</div></div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {staff.role === "admin" && <a className="btn btn-line" href="/admin/export/clients"><Icon name="download" />{t.common.exportCsv}</a>}
+          {staff.role === "admin" && (
+            <a className="btn btn-line" href="/admin/export/clients" download><Icon name="download" />{t.common.exportCsv}</a>
+          )}
           <Link href="/admin/clients/new" className="btn btn-gold"><Icon name="plus" />{t.client.new}</Link>
         </div>
       </div>

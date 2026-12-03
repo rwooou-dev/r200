@@ -7,7 +7,27 @@ import { requireAdmin, requireStaff } from "@/lib/staff";
 import { dictFor, getDict } from "@/lib/i18n";
 import { dbError, isUuid, oneOf, SERVICES, SOURCES, STATUSES, str } from "@/lib/util";
 
-export type FormState = { error?: string; ok?: string } | undefined;
+export type FormState = { error?: string; ok?: string; values?: Record<string, string>; at?: number } | undefined;
+
+/** يحفظ ما كتبه المستخدم حتى يعود للنموذج عند الخطأ (React 19 يعيد ضبط النموذج بعد كل إرسال) */
+function submitted(fd: FormData): Record<string, string> {
+  const out: Record<string, string> = {};
+  fd.forEach((v, k) => { if (typeof v === "string" && !k.startsWith("$")) out[k] = v; });
+  return out;
+}
+
+/** تحويل الأرقام العربية/الفارسية إلى لاتينية (لوحة مفاتيح الآيفون بالعربي) */
+function latinDigits(v: string | null): string | null {
+  if (v === null) return null;
+  return v.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
+/** قيم سجل من القاعدة كنصوص للنموذج */
+function asValues(row: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(row)) out[k] = v === null || v === undefined ? "" : String(v);
+  return out;
+}
 
 // ------------------------------------------------------------------ اللغة
 export async function setLanguage(formData: FormData) {
@@ -85,21 +105,24 @@ export async function signOut() {
 }
 
 // ------------------------------------------------------------------ العملاء
+const CLIENT_FIELDS = "id, type, name, contact_person, phone, email, city, vat_number, cr_number, building_number, street_name, district, postal_code, additional_number, notes, updated_at";
+
 function clientPayload(fd: FormData) {
+  const num = (k: string, max: number) => latinDigits(str(fd, k, max))?.replace(/\s/g, "") || null;
   return {
     type: oneOf(["individual", "company"] as const, fd.get("type")) ?? "individual",
     name: str(fd, "name", 160) ?? "",
     contact_person: str(fd, "contact_person", 120),
-    phone: str(fd, "phone", 20) ?? "",
+    phone: num("phone", 20) ?? "",
     email: str(fd, "email", 160),
     city: str(fd, "city", 60),
-    vat_number: str(fd, "vat_number", 15),
-    cr_number: str(fd, "cr_number", 10),
-    building_number: str(fd, "building_number", 4),
+    vat_number: num("vat_number", 30),
+    cr_number: num("cr_number", 20),
+    building_number: num("building_number", 10),
     street_name: str(fd, "street_name", 120),
     district: str(fd, "district", 120),
-    postal_code: str(fd, "postal_code", 5),
-    additional_number: str(fd, "additional_number", 4),
+    postal_code: num("postal_code", 10),
+    additional_number: num("additional_number", 10),
     notes: str(fd, "notes", 4000),
   };
 }
@@ -107,20 +130,24 @@ function clientPayload(fd: FormData) {
 export async function saveClient(_: FormState, fd: FormData): Promise<FormState> {
   const { supabase } = await requireStaff();
   const { t } = await getDict();
+  const values = submitted(fd);
   const id = String(fd.get("id") ?? "");
   const payload = clientPayload(fd);
-  if (payload.name.length < 2) return { error: `${t.client.name}: ${t.common.required}` };
-  if (!payload.phone) return { error: t.errors.phone };
+  if (payload.name.length < 2) return { error: `${t.client.name}: ${t.common.required}`, values, at: Date.now() };
+  if (!payload.phone) return { error: t.errors.phone, values, at: Date.now() };
   if (id) {
-    if (!isUuid(id)) return { error: t.errors.notFound };
-    const { error, count } = await supabase.from("clients").update(payload, { count: "exact" }).eq("id", id);
-    if (error) return { error: dbError(error, t) };
-    if (!count) return { error: t.errors.forbidden };
+    if (!isUuid(id)) return { error: t.errors.notFound, values, at: Date.now() };
+    // نُرجع السجل بعد الحفظ لنعرض ما في القاعدة فعلاً (مثل الجوال بعد توحيد صيغته)
+    const { data, error } = await supabase.from("clients").update(payload).eq("id", id).select(CLIENT_FIELDS).maybeSingle();
+    if (error) return { error: dbError(error, t), values, at: Date.now() };
+    if (!data) return { error: t.errors.forbidden, values, at: Date.now() }; // RLS منع التعديل أو السجل محذوف
     revalidatePath(`/admin/clients/${id}`);
-    return { ok: t.common.saved };
+    revalidatePath("/admin/clients");
+    return { ok: t.common.saved, values: asValues(data), at: Date.now() };
   }
   const { data, error } = await supabase.from("clients").insert(payload).select("id").single();
-  if (error) return { error: dbError(error, t) };
+  if (error) return { error: dbError(error, t), values, at: Date.now() };
+  revalidatePath("/admin/clients");
   redirect(`/admin/clients/${data.id}?saved=1`);
 }
 

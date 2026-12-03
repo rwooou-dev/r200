@@ -48,7 +48,9 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       <div className="page-head">
         <div><h1>{t.req.title}</h1><div className="sub">{count ?? 0}</div></div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {staff.role === "admin" && <a className="btn btn-line" href="/admin/export/requests"><Icon name="download" />{t.common.exportCsv}</a>}
+          {staff.role === "admin" && (
+            <a className="btn btn-line" href="/admin/export/requests" download><Icon name="download" />{t.common.exportCsv}</a>
+          )}
           <Link href="/admin/requests/new" className="btn btn-gold"><Icon name="plus" />{t.req.new}</Link>
         </div>
       </div>

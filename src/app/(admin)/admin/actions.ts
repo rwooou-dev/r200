@@ -165,28 +165,29 @@ export async function deleteClient(fd: FormData) {
 export async function createRequest(_: FormState, fd: FormData): Promise<FormState> {
   const { supabase } = await requireStaff();
   const { t } = await getDict();
+  const values = submitted(fd);
   const service = oneOf(SERVICES, fd.get("service"));
   const source = oneOf(SOURCES, fd.get("source")) ?? "phone";
   const city = str(fd, "city", 60);
   const phone = str(fd, "phone", 20);
   const name = str(fd, "name", 160);
   let clientId = String(fd.get("client_id") ?? "");
-  if (!service || !city || city.length < 2) return { error: t.errors.validation };
+  if (!service || !city || city.length < 2) return { error: t.errors.validation, values, at: Date.now() };
 
   if (!isUuid(clientId)) {
-    if (!phone) return { error: t.errors.phone };
+    if (!phone) return { error: t.errors.phone, values, at: Date.now() };
     const { data: norm } = await supabase.rpc("normalize_phone", { p: phone });
     const { data: existing } = await supabase.from("clients").select("id").eq("phone", norm ?? phone).maybeSingle();
     if (existing) clientId = existing.id;
     else {
       if (!name || name.length < 2) return { error: `${t.req.clientName}: ${t.common.required}` };
       const { data: c, error } = await supabase.from("clients").insert({ name, phone, city }).select("id").single();
-      if (error) return { error: dbError(error, t) };
+      if (error) return { error: dbError(error, t), values, at: Date.now() };
       clientId = c.id;
     }
   }
   const { data: client } = await supabase.from("clients").select("id, phone").eq("id", clientId).maybeSingle();
-  if (!client) return { error: t.errors.notFound };
+  if (!client) return { error: t.errors.notFound, values, at: Date.now() };
 
   const { data, error } = await supabase.from("requests").insert({
     client_id: client.id, service, source, city, phone: phone ?? client.phone,
@@ -194,19 +195,20 @@ export async function createRequest(_: FormState, fd: FormData): Promise<FormSta
     site_location: str(fd, "site_location", 300),
     preferred_date: str(fd, "preferred_date", 10),
   }).select("id").single();
-  if (error) return { error: dbError(error, t) };
+  if (error) return { error: dbError(error, t), values, at: Date.now() };
   redirect(`/admin/requests/${data.id}?saved=1`);
 }
 
 export async function updateRequest(_: FormState, fd: FormData): Promise<FormState> {
   const { supabase } = await requireStaff();
   const { t } = await getDict();
+  const values = submitted(fd);
   const id = String(fd.get("id") ?? "");
-  if (!isUuid(id)) return { error: t.errors.notFound };
+  if (!isUuid(id)) return { error: t.errors.notFound, values, at: Date.now() };
   const service = oneOf(SERVICES, fd.get("service"));
   const city = str(fd, "city", 60);
   const assigned = String(fd.get("assigned_to") ?? "");
-  if (!service || !city) return { error: t.errors.validation };
+  if (!service || !city) return { error: t.errors.validation, values, at: Date.now() };
   const { error, count } = await supabase.from("requests").update({
     service, city,
     phone: str(fd, "phone", 20) ?? undefined,
@@ -215,10 +217,10 @@ export async function updateRequest(_: FormState, fd: FormData): Promise<FormSta
     preferred_date: str(fd, "preferred_date", 10),
     assigned_to: isUuid(assigned) ? assigned : null,
   }, { count: "exact" }).eq("id", id);
-  if (error) return { error: dbError(error, t) };
-  if (!count) return { error: t.errors.forbidden };
+  if (error) return { error: dbError(error, t), values, at: Date.now() };
+  if (!count) return { error: t.errors.forbidden, values, at: Date.now() };
   revalidatePath(`/admin/requests/${id}`);
-  return { ok: t.common.saved };
+  return { ok: t.common.saved, values, at: Date.now() };
 }
 
 export async function setRequestStatus(fd: FormData) {
@@ -248,11 +250,12 @@ export async function deleteRequest(fd: FormData) {
 export async function addNote(_: FormState, fd: FormData): Promise<FormState> {
   const { supabase } = await requireStaff();
   const { t } = await getDict();
+  const values = submitted(fd);
   const requestId = String(fd.get("request_id") ?? "");
   const body = str(fd, "body", 4000);
-  if (!isUuid(requestId) || !body) return { error: t.errors.validation };
+  if (!isUuid(requestId) || !body) return { error: t.errors.validation, values, at: Date.now() };
   const { error } = await supabase.from("request_notes").insert({ request_id: requestId, body });
-  if (error) return { error: dbError(error, t) };
+  if (error) return { error: dbError(error, t), values, at: Date.now() };
   revalidatePath(`/admin/requests/${requestId}`);
   return { ok: t.common.saved };
 }

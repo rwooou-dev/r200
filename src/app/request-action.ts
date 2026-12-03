@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { createAnonClient } from "@/lib/supabase/server";
 import { isConfigured } from "@/lib/supabase/env";
 
-export type SubmitState = { ok?: string; error?: string; field?: string } | undefined;
+export type SubmitState = { ok?: string; error?: string; field?: string; values?: Record<string, string>; at?: number } | undefined;
 
 const MSG = {
   ar: {
@@ -27,12 +27,16 @@ type Key = keyof typeof MSG.ar;
 export async function submitSiteVisit(_: SubmitState, fd: FormData): Promise<SubmitState> {
   const lang = fd.get("lang") === "en" ? "en" : "ar";
   const m = MSG[lang];
+  // React يفرّغ النموذج بعد كل إرسال: نُرجع ما كتبه العميل حتى لا يضطر لإعادة كتابته عند الخطأ
+  const values: Record<string, string> = {};
+  fd.forEach((v, k) => { if (typeof v === "string" && !k.startsWith("$") && k !== "website" && k !== "ts") values[k] = v.slice(0, 2000); });
+  const fail = (error: string, field?: string): SubmitState => ({ error, field, values, at: Date.now() });
   // مصيدة الروبوتات: حقل مخفي لا يملؤه البشر، وإرسال أسرع من 3 ثوانٍ
   if (String(fd.get("website") ?? "") !== "") return { ok: "R-0000-00000" };
   const ts = Number(fd.get("ts"));
-  if (!Number.isFinite(ts) || Date.now() - ts < 3000) return { error: m.generic };
-  if (fd.get("consent") !== "on") return { error: m.consent, field: "consent" };
-  if (!isConfigured()) return { error: m.notConfigured };
+  if (!Number.isFinite(ts) || Date.now() - ts < 3000) return fail(m.generic);
+  if (fd.get("consent") !== "on") return fail(m.consent, "consent");
+  if (!isConfigured()) return fail(m.notConfigured);
 
   const s = (k: string, max: number) => {
     const v = fd.get(k);
@@ -53,7 +57,7 @@ export async function submitSiteVisit(_: SubmitState, fd: FormData): Promise<Sub
   if (error) {
     const key = (Object.keys(m) as Key[]).find((k) => error.message?.includes(k));
     if (!key) console.error("site-visit submit failed", error.code, (await headers()).get("x-vercel-id"));
-    return { error: key ? m[key] : m.generic, field: key?.replace("invalid_", "") };
+    return fail(key ? m[key] : m.generic, key?.replace("invalid_", ""));
   }
   return { ok: String(data) };
 }

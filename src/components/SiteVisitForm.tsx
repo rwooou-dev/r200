@@ -41,7 +41,10 @@ export function SiteVisitForm({ lang }: { lang: "ar" | "en" }) {
   const l = T[lang];
   const [state, action] = useActionState(submitSiteVisit, undefined);
   const tsRef = useRef<HTMLInputElement>(null); // بدون JavaScript تبقى القيمة 1 فلا يُرفض الإرسال
+  const prev = state?.values;
+  const val = (k: string) => prev?.[k] ?? "";
   const [otherCity, setOtherCity] = useState(false);
+  const showOther = otherCity || prev?.city === "__other";
   useEffect(() => { if (tsRef.current) tsRef.current.value = String(Date.now()); }, []);
   const home = lang === "en" ? "/en/" : "/";
 
@@ -62,7 +65,7 @@ export function SiteVisitForm({ lang }: { lang: "ar" | "en" }) {
   }
 
   return (
-    <form action={action} className="sv-form" noValidate={false}>
+    <form action={action} className="sv-form" key={state?.at ?? 0}>
       <input type="hidden" name="lang" value={lang} />
       <input type="hidden" name="ts" defaultValue="1" ref={tsRef} />
       <div className="sv-hp" aria-hidden="true"><label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" /></label></div>
@@ -70,29 +73,29 @@ export function SiteVisitForm({ lang }: { lang: "ar" | "en" }) {
 
       <div className="sv-grid">
         <div className="sv-field"><label htmlFor="sv-name">{l.name} *</label>
-          <input id="sv-name" name="name" type="text" required minLength={2} maxLength={120} autoComplete="name" aria-invalid={state?.field === "name" || undefined} /></div>
+          <input id="sv-name" name="name" type="text" required minLength={2} maxLength={120} autoComplete="name" defaultValue={val("name")} aria-invalid={state?.field === "name" || undefined} /></div>
         <div className="sv-field"><label htmlFor="sv-phone">{l.phone} *</label>
-          <input id="sv-phone" name="phone" type="tel" required inputMode="tel" autoComplete="tel" dir="ltr" placeholder="05XXXXXXXX" maxLength={20} aria-invalid={state?.field === "phone" || undefined} /></div>
+          <input id="sv-phone" name="phone" type="tel" required inputMode="tel" autoComplete="tel" dir="ltr" placeholder="05XXXXXXXX" maxLength={20} defaultValue={val("phone")} aria-invalid={state?.field === "phone" || undefined} /></div>
         <div className="sv-field"><label htmlFor="sv-city">{l.city} *</label>
-          <select id="sv-city" name="city" required defaultValue="" onChange={(e) => setOtherCity(e.target.value === "__other")}>
+          <select id="sv-city" name="city" required defaultValue={val("city")} onChange={(e) => setOtherCity(e.target.value === "__other")}>
             <option value="" disabled>—</option>
             {l.cities.map((c) => <option key={c} value={c}>{c}</option>)}
             <option value="__other">{l.other}</option>
           </select>
-          {otherCity && <input name="city_other" type="text" required minLength={2} maxLength={60} placeholder={l.cityOther} aria-label={l.cityOther} style={{ marginTop: 8 }} />}
+          {showOther && <input name="city_other" defaultValue={val("city_other")} type="text" required minLength={2} maxLength={60} placeholder={l.cityOther} aria-label={l.cityOther} style={{ marginTop: 8 }} />}
         </div>
         <div className="sv-field"><label htmlFor="sv-service">{l.service} *</label>
-          <select id="sv-service" name="service" required defaultValue="">
+          <select id="sv-service" name="service" required defaultValue={val("service")}>
             <option value="" disabled>{l.choose}</option>
             {Object.entries(l.services).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select></div>
         <div className="sv-field"><label htmlFor="sv-date">{l.date} <small>({l.optional})</small></label>
-          <input id="sv-date" name="preferred_date" type="date" dir="ltr" /></div>
+          <input id="sv-date" name="preferred_date" type="date" dir="ltr" defaultValue={val("preferred_date")} /></div>
         <div className="sv-field"><label htmlFor="sv-email">{l.email} <small>({l.optional})</small></label>
-          <input id="sv-email" name="email" type="email" dir="ltr" autoComplete="email" maxLength={160} /></div>
+          <input id="sv-email" name="email" type="email" dir="ltr" autoComplete="email" maxLength={160} defaultValue={val("email")} aria-invalid={state?.field === "email" || undefined} /></div>
         <div className="sv-field sv-full"><label htmlFor="sv-desc">{l.desc} <small>({l.optional})</small></label>
-          <textarea id="sv-desc" name="description" maxLength={2000} placeholder={l.descPh} /></div>
-        <label className="sv-consent sv-full"><input type="checkbox" name="consent" required /> <span>{l.consent}</span></label>
+          <textarea id="sv-desc" name="description" maxLength={2000} placeholder={l.descPh} defaultValue={val("description")} /></div>
+        <label className="sv-consent sv-full"><input type="checkbox" name="consent" required defaultChecked={prev?.consent === "on"} /> <span>{l.consent}</span></label>
       </div>
       <Send l={l} />
     </form>

@@ -299,6 +299,60 @@ reset role;
 
 
 -- =====================================================================
+-- 9) العقود وسجل الإشعارات
+-- =====================================================================
+reset role;
+select set_config('t.req_web', (select id::text from public.requests where phone = '0551234567' order by created_at limit 1), false);
+select set_config('t.req_b2', (select r.id::text from public.requests r join public.organizations o on o.id = r.organization_id where o.slug = 'other-co' limit 1), false);
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000002', false);
+set role authenticated;
+insert into public.contracts (request_id, client_id, title, terms, status, contract_value)
+  values (current_setting('t.req_web')::uuid, '00000000-0000-0000-0000-000000000000', 'عقد هدم فيلا', 'البند الأول: موضوع العقد ...', 'signed', 150000);
+select t.ok((select status = 'draft' and client_id = (select client_id from public.requests where id = current_setting('t.req_web')::uuid)
+             and organization_id = public.current_org_id() and contract_no like 'CT-____-_____' from public.contracts), 'contracts: new contract is draft, client taken from request, number generated');
+select t.fails(format($$insert into public.contracts (request_id, client_id, title, terms) values (%L, %L, 'عقد', 'بنود العقد الكاملة')$$,
+               current_setting('t.req_b2'), current_setting('t.req_b2')), 'contracts: cannot create contract on company B request');
+select t.ok(t.affected($$update public.contracts set title = 'عقد هدم وإزالة فيلا', duration_days = 30$$) = 1, 'contracts: draft can be edited');
+select t.fails($$update public.contracts set status = 'signed'$$, 'contracts: draft cannot jump to signed');
+select t.ok(t.affected($$update public.contracts set status = 'issued'$$) = 1, 'contracts: staff can issue');
+select t.ok((select issued_at is not null and client_snapshot ->> 'phone' = '0551234567' and company_snapshot ->> 'cr_number' = '1010368624' from public.contracts),
+            'contracts: issuing freezes client and company data');
+select t.fails($$update public.contracts set contract_value = 1$$, 'contracts: value cannot change after issue');
+select t.fails($$update public.contracts set terms = 'تلاعب في البنود بعد الإصدار'$$, 'contracts: terms cannot change after issue');
+select t.ok(t.affected($$update public.contracts set client_snapshot = '{}'::jsonb$$) = 1, 'contracts: snapshot overwrite attempt runs');
+select t.ok((select client_snapshot ->> 'phone' = '0551234567' from public.contracts), 'contracts: frozen snapshot cannot be overwritten');
+select t.fails($$update public.contracts set status = 'draft'$$, 'contracts: cannot go back to draft');
+select t.ok(t.affected($$update public.contracts set status = 'signed'$$) = 1, 'contracts: staff marks signed');
+select t.ok((select signed_at is not null from public.contracts), 'contracts: signed date recorded');
+select t.fails($$update public.contracts set status = 'cancelled'$$, 'contracts: staff cannot cancel a signed contract');
+select t.ok(t.affected($$delete from public.contracts$$) = 0, 'contracts: staff cannot delete contracts');
+insert into public.notifications (request_id, channel, recipient, subject, status) values (current_setting('t.req_web')::uuid, 'email', 'c@example.com', 'تحديث حالة طلبك', 'sent');
+select t.ok((select organization_id = public.current_org_id() and created_by = auth.uid() from public.notifications), 'notifications: logged with company and sender');
+select t.fails(format($$insert into public.notifications (request_id, channel, status) values (%L, 'email', 'sent')$$, current_setting('t.req_b2')), 'notifications: cannot log on company B request');
+select t.fails($$update public.notifications set status = 'failed'$$, 'notifications: log cannot be edited');
+select t.fails($$delete from public.notifications$$, 'notifications: log cannot be deleted');
+select t.ok((select count(*) >= 3 from public.audit_log where entity = 'contracts'), 'audit: contract create/issue/sign recorded');
+reset role;
+select set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000001', false);
+set role authenticated;
+select t.fails(format($$delete from public.requests where id = %L$$, current_setting('t.req_web')), 'contracts: request with a contract cannot be deleted');
+select t.ok(t.affected($$delete from public.contracts$$) = 0, 'contracts: admin cannot delete a signed contract');
+select t.ok(t.affected($$update public.contracts set status = 'cancelled'$$) = 1, 'contracts: admin can cancel a signed contract');
+select t.ok((select cancelled_at is not null from public.contracts), 'contracts: cancellation date recorded');
+insert into public.contracts (request_id, client_id, title, terms) values (current_setting('t.req_web')::uuid, current_setting('t.req_web')::uuid, 'مسودة للحذف', 'بنود مسودة للحذف');
+select t.ok(t.affected($$delete from public.contracts where status = 'draft'$$) = 1, 'contracts: admin can delete a draft');
+reset role;
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-0000-0000-000000000001', false);
+set role authenticated;
+select t.ok((select count(*) = 0 from public.contracts) and (select count(*) = 0 from public.notifications), 'company B: Sahel contracts and notifications invisible');
+reset role;
+set role anon;
+select t.fails('select 1 from public.contracts limit 1', 'anon cannot read contracts');
+select t.fails('select 1 from public.notifications limit 1', 'anon cannot read notifications');
+reset role;
+
+
+-- =====================================================================
 -- 8) حذف الحساب من Supabase Auth مسموح لصاحب المشروع حتى لو كان آخر مدير،
 --    لكن حذف ملف المدير مباشرة (أو تعطيله) يبقى ممنوعاً
 -- =====================================================================

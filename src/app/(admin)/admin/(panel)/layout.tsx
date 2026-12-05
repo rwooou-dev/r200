@@ -20,6 +20,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     { href: "/admin", label: t.nav.dashboard, icon: "home" },
     { href: "/admin/requests", label: t.nav.requests, icon: "inbox", count: newCount ?? 0 },
     { href: "/admin/clients", label: t.nav.clients, icon: "users" },
+    { href: "/admin/contracts", label: t.nav.contracts, icon: "file" },
     ...(isAdmin ? [
       { href: "sep", label: "s1", icon: "" },
       { href: "/admin/team", label: t.nav.team, icon: "team" },

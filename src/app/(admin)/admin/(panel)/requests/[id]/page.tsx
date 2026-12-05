@@ -7,7 +7,9 @@ import { fmtDate, isUuid, STATUSES, type Status } from "@/lib/util";
 import { StatusBadge } from "@/components/Badges";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { Icon } from "@/components/Icon";
-import { deleteAttachment, deleteNote, deleteRequest, setRequestStatus } from "../../../actions";
+import { createContract, deleteAttachment, deleteNote, deleteRequest, setRequestStatus } from "../../../actions";
+import { emailConfigured } from "@/lib/notify";
+import { ContractBadge } from "@/components/Badges";
 import { EditRequestForm, NoteForm, Uploader } from "../forms";
 
 export const metadata = { title: "تفاصيل الطلب" };
@@ -35,7 +37,7 @@ function describe(a: Audit, t: Dict, arrow: string): string {
 }
 
 export default async function RequestPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; status?: string; err?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; status?: string; err?: string; mail?: string }>;
 }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
@@ -44,12 +46,14 @@ export default async function RequestPage({ params, searchParams }: {
   const sp = await searchParams;
   const env = supabaseEnv()!;
 
-  const [{ data: r }, { data: notes }, { data: files }, { data: history }, { data: team }] = await Promise.all([
+  const [{ data: r }, { data: notes }, { data: files }, { data: history }, { data: team }, { data: contracts }, { data: notifs }] = await Promise.all([
     supabase.from("requests").select("*, clients(id, name, client_no, phone, email, type)").eq("id", id).maybeSingle(),
     supabase.from("request_notes").select("id, body, created_at, created_by, author:profiles!request_notes_created_by_fkey(full_name, email)").eq("request_id", id).order("created_at", { ascending: false }),
     supabase.from("attachments").select("id, file_name, size_bytes, created_at, uploaded_by").eq("request_id", id).order("created_at", { ascending: false }),
     supabase.from("audit_log").select("id, at, actor_name, action, entity, summary, changes").eq("request_id", id).order("at", { ascending: false }).limit(60),
     supabase.from("profiles").select("id, full_name, email").eq("is_active", true).order("full_name"),
+    supabase.from("contracts").select("id, contract_no, title, status, created_at").eq("request_id", id).order("created_at", { ascending: false }),
+    supabase.from("notifications").select("id, channel, recipient, subject, status, error, created_at").eq("request_id", id).order("created_at", { ascending: false }).limit(20),
   ]);
   if (!r) notFound();
   const client = r.clients as { id: string; name: string; client_no: string; phone: string; email: string | null; type: string } | null;
@@ -71,6 +75,8 @@ export default async function RequestPage({ params, searchParams }: {
       </div>
       {sp.saved && <div className="alert alert-ok">{t.common.saved}</div>}
       {sp.status && <div className="alert alert-ok">{t.req.statusChanged}</div>}
+      {sp.mail === "sent" && <div className="alert alert-ok">{t.notify.email}: {t.notify.sent} ✓</div>}
+      {sp.mail === "failed" && <div className="alert alert-err">{t.notify.email}: {t.notify.failed}</div>}
       {sp.err && <div className="alert alert-err">{t.errors.forbidden}</div>}
 
       <section className="card" style={{ marginBottom: 18 }}>
@@ -129,6 +135,43 @@ export default async function RequestPage({ params, searchParams }: {
         </div>
 
         <div className="stack">
+          <section className="card">
+            <h2>{t.contract.title} <span className="tag">{contracts?.length ?? 0}</span></h2>
+            {!!contracts?.length && (
+              <ul className="files" style={{ marginBottom: 12 }}>
+                {contracts.map((c) => (
+                  <li key={c.id}>
+                    <Icon name="file" className="" />
+                    <Link className="nm" href={`/admin/contracts/${c.id}`} style={{ fontWeight: 700 }}><span className="ltr">{c.contract_no}</span></Link>
+                    <ContractBadge s={c.status} t={t} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form action={createContract}>
+              <input type="hidden" name="request_id" value={r.id} />
+              <button type="submit" className="btn btn-gold"><Icon name="plus" />{t.contract.create}</button>
+            </form>
+            <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>{t.contract.createHelp}</p>
+          </section>
+          <section className="card">
+            <h2>{t.notify.title}</h2>
+            <a className="btn btn-line" href={`/admin/requests/${r.id}/whatsapp`} target="_blank" rel="noopener">{t.notify.whatsapp}</a>
+            <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>{t.notify.whatsappHint}</p>
+            <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
+              {!emailConfigured() ? t.notify.emailOff : client?.email ? t.notify.emailOn : t.notify.noEmail}
+            </p>
+            {notifs?.length ? (
+              <ul className="timeline" style={{ marginTop: 12 }}>
+                {notifs.map((n) => (
+                  <li key={n.id}>
+                    <div>{n.channel === "email" ? t.notify.email : t.notify.wa} · {n.subject ?? ""} · <b>{t.notify[n.status as "sent" | "failed" | "skipped" | "opened"]}</b></div>
+                    <div className="when"><span className="ltr">{n.recipient ?? "—"}</span> · {fmtDate(n.created_at, lang)}</div>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="muted" style={{ fontSize: 13 }}>{t.notify.none}</p>}
+          </section>
           <section className="card">
             <h2>{t.req.attachments} <span className="tag">{files?.length ?? 0}</span></h2>
             <Uploader orgId={staff.organization_id!} requestId={r.id} l={t.req} url={env.url} anonKey={env.key} />

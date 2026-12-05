@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAdmin, requireStaff } from "@/lib/staff";
 import { dictFor, getDict } from "@/lib/i18n";
 import { dbError, isUuid, oneOf, SERVICES, SOURCES, STATUSES, str } from "@/lib/util";
+import { AUTO_EMAIL_STATUSES, emailConfigured, logNotification, sendEmail, statusLines } from "@/lib/notify";
+import { DEFAULT_CONTRACT_TERMS, DEFAULT_PAYMENT_TERMS } from "@/lib/contract-template";
 
 export type FormState = { error?: string; ok?: string; values?: Record<string, string>; at?: number } | undefined;
 
@@ -230,9 +232,120 @@ export async function setRequestStatus(fd: FormData) {
   if (!isUuid(id) || !status) redirect("/admin/requests");
   const { error } = await supabase.from("requests").update({ status }).eq("id", id);
   if (error) redirect(`/admin/requests/${id}?err=status`);
+  const mail = await notifyStatus(supabase, id, status);
   revalidatePath(`/admin/requests/${id}`);
   revalidatePath("/admin");
-  redirect(`/admin/requests/${id}?status=1`);
+  redirect(`/admin/requests/${id}?status=1${mail ? `&mail=${mail}` : ""}`);
+}
+
+/** بريد تلقائي للعميل عند تغيير الحالة — يُسجَّل في سجل الإشعارات ولا يوقف العملية إن فشل */
+async function notifyStatus(supabase: Awaited<ReturnType<typeof createClient>>, id: string, status: string): Promise<string | null> {
+  if (!AUTO_EMAIL_STATUSES.includes(status)) return null;
+  const { data: r } = await supabase.from("requests").select("request_no, clients(name, email)").eq("id", id).maybeSingle();
+  if (!r) return null;
+  const c = r.clients as unknown as { name: string; email: string | null } | null;
+  const label = dictFor("ar").status[status as keyof ReturnType<typeof dictFor>["status"]];
+  const subject = `تحديث طلبك ${r.request_no}: ${label}`;
+  if (!c?.email || !emailConfigured()) {
+    await logNotification(supabase, { request_id: id, channel: "email", recipient: c?.email ?? null, subject, status: "skipped", error: !c?.email ? "no_email" : "not_configured" });
+    return null;
+  }
+  const lines = statusLines(c.name, r.request_no, label, status);
+  const res = await sendEmail(c.email, subject, lines);
+  await logNotification(supabase, { request_id: id, channel: "email", recipient: c.email, subject, body: lines.join("\n"), status: res.ok ? "sent" : "failed", error: res.ok ? null : res.error });
+  return res.ok ? "sent" : "failed";
+}
+
+// ------------------------------------------------------------------ العقود
+export async function createContract(fd: FormData) {
+  const { supabase, staff } = await requireStaff();
+  const requestId = String(fd.get("request_id") ?? "");
+  if (!isUuid(requestId)) redirect("/admin/requests");
+  const [{ data: r }, { data: org }] = await Promise.all([
+    supabase.from("requests").select("id, request_no, client_id, service, city, description, site_location, preferred_date").eq("id", requestId).maybeSingle(),
+    supabase.from("organizations").select("contract_terms").eq("id", staff.organization_id!).maybeSingle(),
+  ]);
+  if (!r) redirect("/admin/requests");
+  const ar = dictFor("ar");
+  const { data, error } = await supabase.from("contracts").insert({
+    request_id: r.id,
+    client_id: r.client_id,
+    title: `عقد ${ar.service[r.service as keyof typeof ar.service] ?? "أعمال مقاولات"} — ${r.city}`.slice(0, 200),
+    scope: r.description,
+    site_location: r.site_location,
+    city: r.city,
+    start_date: r.preferred_date,
+    payment_terms: DEFAULT_PAYMENT_TERMS,
+    terms: org?.contract_terms?.trim() || DEFAULT_CONTRACT_TERMS,
+  }).select("id").single();
+  if (error || !data) redirect(`/admin/requests/${requestId}?err=contract`);
+  revalidatePath("/admin/contracts");
+  redirect(`/admin/contracts/${data.id}?new=1`);
+}
+
+const CONTRACT_FIELDS = "id, title, scope, site_location, city, start_date, duration_days, contract_value, payment_terms, terms";
+
+export async function saveContract(_: FormState, fd: FormData): Promise<FormState> {
+  const { supabase } = await requireStaff();
+  const t = dictFor((await getDict()).lang);
+  const values = submitted(fd);
+  const id = String(fd.get("id") ?? "");
+  if (!isUuid(id)) return { error: t.errors.notFound, values, at: Date.now() };
+  const title = str(fd, "title", 200);
+  const terms = str(fd, "terms", 20000);
+  if (!title) return { error: `${t.contract.contractTitle}: ${t.common.required}`, values, at: Date.now() };
+  if (!terms || terms.length < 10) return { error: `${t.contract.terms}: ${t.common.required}`, values, at: Date.now() };
+  const num = (k: string) => { const v = latinDigits(str(fd, k, 20))?.replace(/[,\s٬]/g, ""); return v ? Number(v) : null; };
+  const value = num("contract_value");
+  const days = num("duration_days");
+  if ((value !== null && (!Number.isFinite(value) || value < 0)) || (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)))
+    return { error: t.errors.validation, values, at: Date.now() };
+  const { data, error } = await supabase.from("contracts").update({
+    title, terms,
+    scope: str(fd, "scope", 8000),
+    site_location: str(fd, "site_location", 300),
+    city: str(fd, "city", 60),
+    start_date: str(fd, "start_date", 10),
+    duration_days: days,
+    contract_value: value,
+    payment_terms: str(fd, "payment_terms", 4000),
+  }).eq("id", id).select(CONTRACT_FIELDS).maybeSingle();
+  if (error) return { error: error.message.includes("بعد إصداره") ? t.contract.locked : dbError(error, t), values, at: Date.now() };
+  if (!data) return { error: t.errors.forbidden, values, at: Date.now() };
+  revalidatePath(`/admin/contracts/${id}`);
+  revalidatePath("/admin/contracts");
+  return { ok: t.common.saved, values: asValues(data), at: Date.now() };
+}
+
+export async function setContractStatus(fd: FormData) {
+  const { supabase } = await requireStaff();
+  const id = String(fd.get("id") ?? "");
+  const to = oneOf(["issued", "signed", "cancelled"] as const, fd.get("to"));
+  if (!isUuid(id) || !to) redirect("/admin/contracts");
+  const { data, error } = await supabase.from("contracts").update({ status: to }).eq("id", id).select("request_id").maybeSingle();
+  if (error || !data) redirect(`/admin/contracts/${id}?err=1`);
+  // عند توقيع العقد يتحول الطلب إلى «تم التعاقد» تلقائياً (ويصل العميل بريد إن كان مفعّلاً)
+  if (to === "signed") {
+    const { data: r } = await supabase.from("requests").select("status").eq("id", data.request_id).maybeSingle();
+    if (r && r.status !== "contracted") {
+      const { error: e2 } = await supabase.from("requests").update({ status: "contracted" }).eq("id", data.request_id);
+      if (!e2) await notifyStatus(supabase, data.request_id, "contracted");
+    }
+    revalidatePath(`/admin/requests/${data.request_id}`);
+  }
+  revalidatePath(`/admin/contracts/${id}`);
+  revalidatePath("/admin/contracts");
+  redirect(`/admin/contracts/${id}?done=${to}`);
+}
+
+export async function deleteContract(fd: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = String(fd.get("id") ?? "");
+  if (!isUuid(id)) redirect("/admin/contracts");
+  const { error, count } = await supabase.from("contracts").delete({ count: "exact" }).eq("id", id);
+  if (error || !count) redirect(`/admin/contracts/${id}?err=1`);
+  revalidatePath("/admin/contracts");
+  redirect("/admin/contracts?deleted=1");
 }
 
 export async function deleteRequest(fd: FormData) {
@@ -339,6 +452,7 @@ export async function saveCompany(_: FormState, fd: FormData): Promise<FormState
     additional_number: str(fd, "additional_number", 4),
     bank_name: str(fd, "bank_name", 120),
     iban: str(fd, "iban", 24)?.replace(/\s/g, "").toUpperCase() ?? null,
+    ...(fd.has("contract_terms") ? { contract_terms: str(fd, "contract_terms", 20000) } : {}),
   }, { count: "exact" }).eq("id", staff.organization_id!);
   if (error) return { error: dbError(error, t) };
   if (!count) return { error: t.errors.forbidden };

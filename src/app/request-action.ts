@@ -2,6 +2,7 @@
 import { headers } from "next/headers";
 import { createAnonClient } from "@/lib/supabase/server";
 import { isConfigured } from "@/lib/supabase/env";
+import { emailConfigured, sendEmail } from "@/lib/notify";
 
 export type SubmitState = { ok?: string; error?: string; field?: string; values?: Record<string, string>; at?: number } | undefined;
 
@@ -58,6 +59,17 @@ export async function submitSiteVisit(_: SubmitState, fd: FormData): Promise<Sub
     const key = (Object.keys(m) as Key[]).find((k) => error.message?.includes(k));
     if (!key) console.error("site-visit submit failed", error.code, (await headers()).get("x-vercel-id"));
     return fail(key ? m[key] : m.generic, key?.replace("invalid_", ""));
+  }
+  // تنبيه فوري لبريد الشركة بطلب جديد (إن كان البريد مفعّلاً) — لا يؤثر على العميل إن فشل
+  if (emailConfigured()) {
+    const res = await sendEmail(process.env.NOTIFY_TO || process.env.SMTP_USER!, `طلب معاينة جديد ${String(data)} — ${s("name", 120) ?? ""}`, [
+      `وصل طلب معاينة جديد من الموقع برقم ${String(data)}.`,
+      `الاسم: ${s("name", 120) ?? "—"} — الجوال: ${s("phone", 20) ?? "—"} — المدينة: ${city ?? "—"}`,
+      `الخدمة: ${s("service", 20) ?? "—"}`,
+      s("description", 600) ? `الوصف: ${s("description", 600)}` : "",
+      "افتح لوحة الإدارة ← الطلبات للمتابعة.",
+    ].filter(Boolean));
+    if (!res.ok) console.error("new-request email failed", res.error.slice(0, 120));
   }
   return { ok: String(data) };
 }

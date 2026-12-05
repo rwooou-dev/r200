@@ -37,6 +37,11 @@ export function CompanyForm({ org, l, saveLabel }: { org: Org; l: Record<string,
       <div className="section-title">{l.bank}</div>
       <F v={v("bank_name")} name="bank_name" label={l.bank} max={120} />
       <F v={v("iban")} name="iban" label={l.iban} ltr max={34} />
+      <div className="section-title">{l.ct_title}</div>
+      <div className="field full">
+        <textarea id="contract_terms" name="contract_terms" aria-label={l.ct_title} rows={10} maxLength={20000} defaultValue={v("contract_terms")} style={{ lineHeight: 1.9 }} />
+        <small className="muted">{l.ct_help}</small>
+      </div>
       <div className="form-actions full"><SubmitButton label={saveLabel} /></div>
     </form>
   );

@@ -1,0 +1,34 @@
+/* صفحة العقد للطباعة — A4 */
+.ct-wrap{background:#EEE9DF;min-height:100vh;padding:18px 10px 40px;font-family:Cairo,Tahoma,Arial,sans-serif;color:#161412}
+.ct-tools{max-width:210mm;margin:0 auto 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:13px;color:#5d5547}
+.ct-page{position:relative;overflow:hidden;max-width:210mm;margin:0 auto;background:#fff;padding:16mm 15mm;box-shadow:0 2px 16px rgba(0,0,0,.08);font-size:13.5px;line-height:1.95}
+.ct-page.is-draft::before,.ct-page.is-cancelled::before{content:"مسودة";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:800;color:rgba(201,164,92,.13);transform:rotate(-28deg);pointer-events:none}
+.ct-page.is-cancelled::before{content:"ملغى";color:rgba(160,40,40,.12)}
+.ct-head{display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid #C9A45C;padding-bottom:10px;margin-bottom:14px}
+.ct-co{font-size:18px;font-weight:800}
+.ct-co-en{font-family:Montserrat,Inter,Arial,sans-serif;font-size:11.5px;font-weight:700;letter-spacing:.3px;color:#5d5547}
+.ct-meta{font-size:12px;color:#5d5547;margin-top:4px}
+.ct-no{text-align:center;font-size:12px;border:1px solid #e3d9c6;border-radius:8px;padding:6px 12px;white-space:nowrap}
+.ct-no b{display:block;font-size:15px;font-family:Inter,Arial,sans-serif}
+.ct-title{text-align:center;font-size:20px;margin:6px 0 4px}
+.ct-flag{text-align:center;color:#9a2b2b;font-weight:700;margin:0 0 8px}
+.ct-page h2{font-size:15px;margin:16px 0 6px;padding-bottom:3px;border-bottom:1px solid #e3d9c6}
+.ct-parties{width:100%;border-collapse:collapse;margin:6px 0}
+.ct-parties th{width:30%;text-align:start;vertical-align:top;background:#FBF8F2;font-weight:700;padding:6px 10px;border:1px solid #e3d9c6}
+.ct-parties td{padding:6px 10px;border:1px solid #e3d9c6;vertical-align:top}
+.pre,.ct-terms{white-space:pre-wrap}
+.ct-terms{text-align:justify}
+.ct-sign{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:26px;page-break-inside:avoid;break-inside:avoid}
+.ct-sign>div{border:1px solid #e3d9c6;border-radius:8px;padding:10px 14px;line-height:2.4}
+.ct-sign-t{font-weight:800;border-bottom:1px solid #e3d9c6;margin-bottom:4px}
+.ct-foot{margin-top:18px;text-align:center;font-size:11px;color:#8a8070}
+@media (max-width:640px){.ct-page{padding:18px 14px}.ct-head{flex-direction:column}.ct-sign{grid-template-columns:1fr}.ct-parties th{width:38%}}
+@page{size:A4;margin:12mm}
+@media print{
+  .no-print{display:none!important}
+  html,body{background:#fff!important}
+  .ct-wrap{background:#fff;padding:0;min-height:0}
+  .ct-page{box-shadow:none;padding:0;max-width:none}
+  .ct-page h2{break-after:avoid}
+  .ct-parties tr{break-inside:avoid}
+}

@@ -12,7 +12,7 @@ export default async function CompanyPage() {
     <>
       <div className="page-head"><div><h1>{t.company.title}</h1><div className="sub">{t.company.help}</div></div></div>
       <section className="card">
-        <CompanyForm org={org ?? {}} l={{ ...t.company, ...Object.fromEntries(Object.entries(t.client).map(([k, v]) => [`c_${k}`, v])) }} saveLabel={t.common.save} />
+        <CompanyForm org={org ?? {}} l={{ ...t.company, ct_title: t.contract.companyTemplate, ct_help: t.contract.companyTemplateHelp, ...Object.fromEntries(Object.entries(t.client).map(([k, v]) => [`c_${k}`, v])) }} saveLabel={t.common.save} />
       </section>
     </>
   );
